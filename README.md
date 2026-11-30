@@ -242,7 +242,7 @@ npm audit
 terraform -chdir=infra/localstack test
 ```
 
-Verificación local de esta entrega: **76 pruebas aprobadas**, build correcto, ambos E2E aprobados, **21 pruebas de configuración Terraform aprobadas** y ciclo real de infraestructura/smoke/limpieza comprobado. Los checks remotos se consultan por separado en Actions.
+Verificación local de esta entrega: **76 pruebas aprobadas**, build correcto, ambos E2E aprobados, **21 pruebas de configuración Terraform aprobadas** y ciclo real de infraestructura/smoke/limpieza comprobado. El escaneo previo al push no detectó secretos. La [primera ejecución remota de Quality](https://github.com/cris-code20/nexus-store/actions/runs/46332465262) terminó correctamente en GitHub-hosted Ubuntu. La integración remota completa sigue requiriendo su CI Auth Token y un dispatch: ese resultado no se sustituye con Quality.
 
 - **Puras:** dinero, validación, carrito, respuestas y contratos del panel; no necesitan emulador.
 - **Integración:** SDK contra LocalStack con prefijos únicos, transacciones, concurrencia, stock, cupones, seguridad y modo Terraform.

@@ -95,7 +95,7 @@ Local syntax validation uses official `rhysd/actionlint` **1.7.12**, not just a 
 actionlint .github/workflows/quality.yml .github/workflows/localstack-integration.yml
 ```
 
-At implementation time, actionlint passed locally, and the clean no-script npm install/build, 21 pure tests, and production audit passed locally. **No remote GitHub Actions run or CI-token-authenticated emulator startup is claimed here.** Successful publication, enabled Actions, secret configuration, provider downloads on Ubuntu, real Terraform apply/destroy, and full browser execution must be confirmed from an actual manual run. This document is not evidence of such a run.
+Local actionlint passed, along with the clean no-script npm install/build, 21 pure tests, and production audit. After publication, [Quality run 46332465262](https://github.com/cris-code20/nexus-store/actions/runs/46332465262) completed successfully on GitHub-hosted Ubuntu, including provider installation, all 21 mocked Terraform checks and the web artifact upload. Locally, the full 76-test suite, both browser suites and an actual isolated Terraform/app smoke/destroy cycle also passed. **CI-token-authenticated emulator startup and the full remote integration workflow remain unexecuted until the dedicated repository secret is configured and a trusted manual run is requested.** A green Quality run is not evidence of that separate integration.
 
 ## Official references
 
