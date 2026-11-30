@@ -1,0 +1,12 @@
+# Local-only runtime artifacts; keep .terraform.lock.hcl committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+verification/*.json

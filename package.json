@@ -1,0 +1,35 @@
+{
+  "name": "nexus-store-localstack",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "node --watch server/index.mjs",
+    "dev:web": "vite --host 127.0.0.1 --port 5180 --strictPort",
+    "bootstrap": "node server/bootstrap.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "build": "vite build",
+    "start": "node server/index.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:e2e:admin": "node tests/e2e-admin.mjs",
+    "test:pure": "node --test tests/admin-ui.test.mjs tests/coupons-ui.test.mjs tests/frontend.test.mjs",
+    "verify:terraform": "node scripts/verify-terraform.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "latest",
+    "@aws-sdk/lib-dynamodb": "latest",
+    "@aws-sdk/client-s3": "latest",
+    "@aws-sdk/client-sqs": "latest",
+    "express": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "zod": "latest",
+    "lucide-react": "latest"
+  },
+  "devDependencies": {
+    "@playwright/test": "latest",
+    "@vitejs/plugin-react": "latest",
+    "vite": "latest"
+  }
+}

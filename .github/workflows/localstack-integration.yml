@@ -1,0 +1,197 @@
+name: LocalStack integration
+
+# Deliberately no push, pull_request, or pull_request_target trigger.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-localstack-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CI: 'true'
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  LOCALSTACK_IMAGE: localstack/localstack-pro@sha256:731df9eb676c93f8f03e3dc14bb0f1b96ba6e77e0b0f5c46f730189686a80f56
+
+jobs:
+  integration:
+    name: Real emulator, Terraform smoke, API and browser tests
+    # Do not load the CI secret for arbitrary dispatch refs or PR code.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out trusted main without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start a dedicated ephemeral LocalStack container
+        id: localstack
+        timeout-minutes: 5
+        env:
+          # A dedicated CI Auth Token, never a personal Developer Token.
+          # Only this step receives the secret; do not echo or inspect it.
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+        run: |
+          if [[ -z "${LOCALSTACK_AUTH_TOKEN:-}" ]]; then
+            echo '::error::LOCALSTACK_AUTH_TOKEN is required: configure a dedicated LocalStack CI Auth Token repository secret.'
+            exit 1
+          fi
+          docker pull "$LOCALSTACK_IMAGE"
+          docker run --detach \
+            --name nexus-localstack \
+            --publish 127.0.0.1:4566:4566 \
+            --env LOCALSTACK_AUTH_TOKEN \
+            --env SERVICES=s3,dynamodb,sqs,sts \
+            --env EAGER_SERVICE_LOADING=1 \
+            --env LS_LOG=warn \
+            "$LOCALSTACK_IMAGE"
+          # No Docker socket, persistent volume, privileged mode, or public bind.
+
+      - name: Wait for all required emulator services (bounded, fail closed)
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+
+          endpoint = 'http://127.0.0.1:4566/_localstack/health'
+          required = ('s3', 'dynamodb', 'sqs', 'sts')
+          for attempt in range(60):
+              try:
+                  with urllib.request.urlopen(endpoint, timeout=2) as response:
+                      services = json.load(response).get('services', {})
+                  if all(services.get(name) in ('available', 'running') for name in required):
+                      print('LocalStack ready: s3, dynamodb, sqs, sts')
+                      break
+              except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+                  pass
+              time.sleep(2)
+          else:
+              raise SystemExit('LocalStack failed to make s3, dynamodb, sqs and sts ready within the retry budget')
+          PY
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 5
+
+      - name: Build web application
+        run: npm run build
+        timeout-minutes: 3
+
+      - name: Install Chromium and runner OS dependencies
+        run: npx --no-install playwright install --with-deps chromium
+        timeout-minutes: 10
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: '1.17.2'
+          terraform_wrapper: false
+
+      - name: Check Terraform formatting
+        run: terraform -chdir=infra/localstack fmt -check -recursive
+
+      - name: Initialize providers without backend or lockfile changes
+        id: terraform_init
+        run: terraform -chdir=infra/localstack init -backend=false -input=false -lockfile=readonly
+        timeout-minutes: 5
+
+      - name: Validate Terraform and run mocked configuration tests
+        run: |
+          terraform -chdir=infra/localstack validate -no-color
+          terraform -chdir=infra/localstack test -no-color
+        timeout-minutes: 3
+
+      - name: Apply only disposable CI resources on the loopback emulator
+        id: terraform_apply
+        run: >-
+          terraform -chdir=infra/localstack apply -auto-approve -input=false -no-color
+          -var='resource_prefix=nexus-test-ci-'
+          -var='localstack_endpoint=http://127.0.0.1:4566'
+        timeout-minutes: 5
+
+      - name: Verify application against Terraform-owned resources
+        # Do not move these two variables to the job/workflow scope:
+        # other tests must bootstrap and clean up their own unique fixtures.
+        env:
+          NEXUS_INFRA_MODE: terraform
+          NEXUS_RESOURCE_PREFIX: nexus-test-ci-
+        run: node scripts/verify-terraform.mjs --cleanup-assets
+        timeout-minutes: 5
+
+      - name: Run the full unit and real LocalStack integration suite
+        run: npm test
+        timeout-minutes: 10
+
+      - name: Run storefront browser end-to-end tests
+        run: npm run test:e2e
+        timeout-minutes: 8
+
+      - name: Run administrator browser end-to-end tests
+        run: npm run test:e2e:admin
+        timeout-minutes: 8
+
+      - name: Destroy Terraform-owned resources even after a partial apply or failed tests
+        if: >-
+          always() &&
+          steps.terraform_apply.outcome != '' &&
+          steps.terraform_apply.outcome != 'skipped'
+        run: >-
+          terraform -chdir=infra/localstack destroy -auto-approve -input=false -no-color
+          -var='resource_prefix=nexus-test-ci-'
+          -var='localstack_endpoint=http://127.0.0.1:4566'
+        timeout-minutes: 5
+
+      - name: Remove only this job's emulator container
+        if: always()
+        timeout-minutes: 2
+        run: |
+          container_ids="$(docker container ls --all --quiet --filter 'name=^/nexus-localstack$')"
+          if [[ -n "$container_ids" ]]; then
+            docker rm --force nexus-localstack
+          else
+            echo 'No nexus-localstack container remains to remove.'
+          fi
+
+      - name: Upload allowlisted non-secret browser evidence only
+        if: ${{ !cancelled() && steps.localstack.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexus-browser-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          # Reports contain checks and synthetic order summaries, not tracking
+          # tokens, passwords, cookies, CSRF tokens, or browser storage state.
+          # Exclude checkout/confirmation screenshots and never glob this folder.
+          path: |
+            test-results/e2e-report.json
+            test-results/admin/report.json
+            test-results/desktop.png
+            test-results/mobile.png
+            test-results/mobile-cart.png
+            test-results/admin/articles-desktop.png
+            test-results/admin/discounts-desktop.png
+            test-results/admin/coupon-cart.png
+            test-results/admin/admin-mobile.png
+          if-no-files-found: warn
+          retention-days: 7
+          include-hidden-files: false

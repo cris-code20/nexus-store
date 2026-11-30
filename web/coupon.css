@@ -1,0 +1,16 @@
+.discount-box{margin-top:20px;padding:18px;border:1px solid var(--border);background:var(--surface)}
+.discount-box>label{display:block;font-size:12px;font-weight:700;margin-bottom:10px;color:var(--ink)}
+.discount-input-row{display:flex;gap:8px;align-items:stretch}
+.discount-input-row input{min-width:0;flex:1;width:100%;border:1px solid var(--border);background:var(--bg);color:var(--ink);padding:12px;font:13px var(--mono);border-radius:0;min-height:44px}
+.discount-input-row .button{white-space:nowrap;min-height:44px;padding:10px 12px;font-size:11px;flex-shrink:0}
+.discount-box .fine-print{font-size:10px;line-height:1.6;margin-top:10px}
+.discount-box .inline-error{margin-top:12px;font-size:12px;line-height:1.5}
+.discount-success{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;color:var(--lime);font-size:11px;margin-top:12px}
+.discount-success>span{display:flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.discount-success button{font-size:10px;text-decoration:underline;text-underline-offset:3px;min-height:36px}
+.discount-total{display:flex;justify-content:space-between;gap:15px;align-items:baseline;color:var(--lime);font-size:12px;overflow-wrap:anywhere}
+.discount-total strong{white-space:nowrap}
+.checkout-discount p{font-size:12px;line-height:1.6;color:var(--lime);margin:12px 0}
+.order-discount{padding:15px 0;border-top:1px solid var(--border)}
+.site-footer .admin-entry{font-size:11px;display:inline-flex;gap:5px;align-items:center;min-height:44px}
+@media(max-width:420px){.discount-box{padding:14px}.discount-input-row .button{font-size:10px;padding-inline:10px}.discount-input-row input{font-size:12px;padding-inline:9px}}
